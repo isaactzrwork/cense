@@ -1,4 +1,4 @@
-# Acacia — Agentic Personal Finance Tracker
+# cense — Agentic Personal Finance Tracker
 
 A Telegram bot you text like a person, not an app you fill in forms for. Send it a
 receipt photo, a voice note, or just type what you spent — an LLM turns it into a
