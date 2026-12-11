@@ -122,6 +122,29 @@ db/          schema.sql — full current schema + seed data
    ```
    Open http://127.0.0.1:5000
 
+## Hosting (Render free tier)
+
+`python -m bot.main` polls Telegram, so it only works while your computer is on. Hosted, the bot runs
+in **webhook mode** instead (`bot/web.py`): Telegram pushes each message to the service, and an
+external scheduler triggers the timed jobs.
+
+1. In Render, **New → Blueprint**, pick this repo. `render.yaml` creates a free web service; fill in
+   the secret env vars it asks for (same values as your `.env`). Render generates `WEBHOOK_SECRET`
+   and `CRON_SECRET`, and sets `RENDER_EXTERNAL_URL`, which the bot registers with Telegram on start.
+2. In [cron-job.org](https://cron-job.org), create three jobs against your service URL, each sending
+   the header `X-Cron-Secret: <CRON_SECRET>` (the ping needs no header):
+   | Job | URL | Schedule (Asia/Singapore) |
+   |---|---|---|
+   | Keep awake | `/` | every 10 minutes |
+   | Daily check | `/cron/daily` | every day 08:00 |
+   | Weekly insights | `/cron/weekly` | Mondays 08:00 |
+
+   The keep-awake ping matters: the bot holds in-progress conversations (e.g. "which card?") in
+   memory, and a free service sleeps after 15 idle minutes. One always-on service fits in Render's
+   750 free hours/month.
+3. **Don't run `python -m bot.main` locally while hosted** — polling deletes the webhook and steals
+   the bot from Render until the service next restarts.
+
 ## Env vars
 
 | Variable | Notes |
@@ -133,6 +156,8 @@ db/          schema.sql — full current schema + seed data
 | `SUPABASE_URL` | Your Supabase project URL |
 | `SUPABASE_KEY` | Publishable/anon key (currently unused by the backend, kept for reference/future dashboard-side use) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Secret key — bypasses RLS. This is what the bot and dashboard actually use to read/write |
+| `BOT_SUPABASE_USER_ID` | Your Supabase Auth user id; all data the bot reads/writes is scoped to it |
+| `WEBHOOK_SECRET`, `CRON_SECRET` | Hosted mode only (Render generates them); see Hosting above |
 
 ## Bot commands
 
