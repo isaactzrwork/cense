@@ -137,3 +137,26 @@ update payment_methods set miles_program='HSBC Reward Points', expiry_rule_type=
     expiry_rule_source_url='https://www.hsbc.com.sg/content/dam/hsbc/sg/documents/credit-cards/travelone/travelone-rewards-programme-2023-faq.pdf',
     expiry_rule_verified_at='2026-08-01'
 where label = 'HSBC Travel 1 Card';
+
+-- Net-worth allocation (the farm in the Cense app). Single row until accounts arrive.
+create table net_worth (
+    id integer primary key default 1 check (id = 1),
+    emergency_fund numeric(12,2) not null default 0,
+    invested numeric(12,2) not null default 0,
+    savings numeric(12,2) not null default 0,
+    cash numeric(12,2) not null default 0,
+    updated_at timestamptz not null default now()
+);
+insert into net_worth (id) values (1);
+
+-- Farm game save + reward bookkeeping (see db/migrations/2026-11-20_farm_state.sql).
+create table farm_state (
+    id integer primary key default 1 check (id = 1),
+    state jsonb not null default '{}'::jsonb,
+    last_claim_at timestamptz,
+    last_budget_day date,
+    emergency_fund_high numeric(12,2),
+    invested_high numeric(12,2),
+    updated_at timestamptz not null default now()
+);
+insert into farm_state (id) values (1);

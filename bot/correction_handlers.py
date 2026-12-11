@@ -6,7 +6,7 @@ from telegram.ext import ContextTypes
 from bot.amounts import parse_amount
 from bot.config import TELEGRAM_ALLOWED_USER_ID
 from bot.dates import format_date, parse_date
-from services.openai_client import extract_correction, extract_field_value
+from services.llm_client import extract_correction, extract_field_value
 from services.supabase_client import (
     find_recent_transaction_by_merchant,
     get_categories,

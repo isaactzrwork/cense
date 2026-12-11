@@ -46,7 +46,9 @@ async def run_daily_check(context: ContextTypes.DEFAULT_TYPE) -> None:
     await send_daily_safe_to_spend(send)
 
 
-def build_app() -> Application:
+def build_app(schedule_jobs: bool = True) -> Application:
+    """schedule_jobs=False for the hosted webhook mode, where an external scheduler triggers the
+    daily/weekly jobs over HTTP instead (see bot/web.py), so they still fire after the host sleeps."""
     if not TELEGRAM_BOT_TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN is not set — fill it in .env first.")
 
@@ -70,7 +72,7 @@ def build_app() -> Application:
     app.add_handler(CallbackQueryHandler(handle_safe_to_spend_callback, pattern=r"^sts:"))
     app.add_handler(CallbackQueryHandler(handle_correction_callback, pattern=r"^correction:"))
 
-    if TELEGRAM_ALLOWED_USER_ID:
+    if schedule_jobs and TELEGRAM_ALLOWED_USER_ID:
         app.job_queue.run_daily(
             run_daily_check,
             time=time(hour=8, tzinfo=SGT),

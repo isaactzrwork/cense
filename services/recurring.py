@@ -1,7 +1,7 @@
 import re
 from datetime import date, datetime, timedelta, timezone
 
-from services.supabase_client import get_client
+from services.supabase_client import scoped
 
 TOLERANCE = 0.10
 LOOKBACK_DAYS = 90
@@ -29,7 +29,7 @@ def _merchants_match(a: str, b: str) -> bool:
 def find_known_recurring(merchant: str, amount: float) -> dict | None:
     """Fuzzy merchant match (normalized, noise-word-stripped) + amount within tolerance.
     Returns the existing row (confirmed or declined) if this pattern is already known, else None."""
-    res = get_client().table("recurring_charges").select("*").execute()
+    res = scoped("recurring_charges").select("*").execute()
     for row in res.data:
         if _merchants_match(row["merchant"], merchant) and _within_tolerance(row["reference_amount"], amount):
             return row
@@ -39,8 +39,7 @@ def find_known_recurring(merchant: str, amount: float) -> dict | None:
 def count_similar_recent_transactions(merchant: str, amount: float, as_of: date) -> int:
     cutoff = as_of - timedelta(days=LOOKBACK_DAYS)
     res = (
-        get_client()
-        .table("transactions")
+        scoped("transactions")
         .select("merchant, amount")
         .gte("transaction_date", cutoff.isoformat())
         .lte("transaction_date", as_of.isoformat())
@@ -62,7 +61,7 @@ def refresh_last_seen(row: dict, as_of: date) -> None:
     current = date.fromisoformat(row["last_seen_date"]) if row.get("last_seen_date") else None
     if current and as_of <= current:
         return
-    get_client().table("recurring_charges").update(
+    scoped("recurring_charges").update(
         {"last_seen_date": as_of.isoformat(), "updated_at": datetime.now(timezone.utc).isoformat()}
     ).eq("id", row["id"]).execute()
 
@@ -95,4 +94,4 @@ def save_recurring_decision(
         "last_seen_date": last_seen_date.isoformat(),
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
-    return get_client().table("recurring_charges").insert(payload).execute().data[0]
+    return scoped("recurring_charges").insert(payload).execute().data[0]

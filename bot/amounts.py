@@ -1,6 +1,6 @@
 from datetime import date
 
-from services.openai_client import extract_field_value
+from services.llm_client import extract_field_value
 
 
 def parse_amount(text: str, reference_date: date) -> float | None:

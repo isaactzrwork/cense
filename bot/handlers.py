@@ -12,7 +12,7 @@ from bot.correction_handlers import handle_correction_message
 from bot.dates import format_date
 from bot.recurring_handlers import handle_recurring_text, maybe_prompt_recurring
 from services.miles import compute_expiry_date, statement_period_from_date
-from services.openai_client import (
+from services.llm_client import (
     answer_query,
     classify_message_intent,
     classify_photo,

@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 
 from services.safe_to_spend import compute_safe_to_spend
-from services.supabase_client import get_categories, get_client
+from services.supabase_client import get_categories, scoped
 
 
 def query_transactions(
@@ -14,8 +14,7 @@ def query_transactions(
 ) -> dict:
     """Safe, parameterized query over the user's own transactions — never raw SQL from user input."""
     q = (
-        get_client()
-        .table("transactions")
+        scoped("transactions")
         .select("amount, merchant, transaction_date, category_id, payment_method_id, categories(name), payment_methods(label)")
     )
 
@@ -34,7 +33,7 @@ def query_transactions(
         q = q.eq("category_id", cat_id)
 
     if payment_method:
-        pms = get_client().table("payment_methods").select("id, label").execute().data
+        pms = scoped("payment_methods").select("id, label").execute().data
         matches = [p["id"] for p in pms if payment_method.lower() in p["label"].lower()]
         if not matches:
             return {"error": f"No payment method matching {payment_method!r} found."}

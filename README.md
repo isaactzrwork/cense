@@ -75,7 +75,7 @@ with a "View All" page for the unfiltered version.
 ## Stack
 
 - **Interface**: Telegram bot (`python-telegram-bot`, long-polling, runs locally)
-- **LLM**: OpenAI API — `gpt-4.1-mini` for all extraction/classification/query
+- **LLM**: Google Gemini (`gemini-3.5-flash-lite`) for all extraction/classification/query, Groq Whisper (`whisper-large-v3-turbo`) for voice transcription — both via their OpenAI-compatible endpoints
   tool-calling (vision + text, `temperature=0` for deterministic structured output),
   `gpt-4o-mini-transcribe` for voice notes
 - **Storage**: Supabase (Postgres) — backend uses the `service_role` key directly
@@ -92,7 +92,7 @@ with a "View All" page for the unfiltered version.
 ```
 bot/         Telegram handlers, per-feature modules (budget, recurring, safe-to-spend,
              insights, corrections), config/env loading, date/amount parsing helpers
-services/    OpenAI extraction/classification/tool-calling, Supabase client,
+services/    LLM extraction/classification/tool-calling, Supabase client,
              budgets, miles/FIFO expiry math, recurring-charge detection,
              safe-to-spend calculation, NL query tools, dashboard data aggregation
 dashboard/   Flask app + templates
@@ -128,7 +128,8 @@ db/          schema.sql — full current schema + seed data
 |---|---|
 | `TELEGRAM_BOT_TOKEN` | From @BotFather |
 | `TELEGRAM_ALLOWED_USER_ID` | Restricts the bot to you; **required** for all proactive/scheduled messages (daily check, weekly insights) — those jobs silently skip without it |
-| `OPENAI_API_KEY` | Used for every extraction, classification, and query call |
+| `GEMINI_API_KEY` | Used for every extraction, classification, and query call |
+| `GROQ_API_KEY` | Used for voice-note transcription |
 | `SUPABASE_URL` | Your Supabase project URL |
 | `SUPABASE_KEY` | Publishable/anon key (currently unused by the backend, kept for reference/future dashboard-side use) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Secret key — bypasses RLS. This is what the bot and dashboard actually use to read/write |

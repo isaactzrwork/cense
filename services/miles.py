@@ -3,7 +3,7 @@ from datetime import date, timedelta
 
 from dateutil.relativedelta import relativedelta
 
-from services.supabase_client import get_client
+from services.supabase_client import scoped
 
 
 def _quarter_end(d: date) -> date:
@@ -62,8 +62,7 @@ def compute_expiry_date(rule_type: str | None, rule_params: dict | None, period_
 def get_miles_timeline(payment_method_id: int) -> list[dict]:
     """All ledger entries for a card, each tagged with its estimated expiry date, oldest first."""
     pm_res = (
-        get_client()
-        .table("payment_methods")
+        scoped("payment_methods")
         .select("id, label, miles_program, expiry_rule_type, expiry_rule_params")
         .eq("id", payment_method_id)
         .single()
@@ -72,8 +71,7 @@ def get_miles_timeline(payment_method_id: int) -> list[dict]:
     pm = pm_res.data
 
     ledger_res = (
-        get_client()
-        .table("miles_ledger")
+        scoped("miles_ledger")
         .select("id, statement_period_start, statement_period_end, miles_earned")
         .eq("payment_method_id", payment_method_id)
         .order("statement_period_end")
@@ -95,8 +93,7 @@ def get_expiring_soon(within_days: int = 60) -> list[dict]:
     cutoff = today + timedelta(days=within_days)
 
     res = (
-        get_client()
-        .table("payment_methods")
+        scoped("payment_methods")
         .select("id, label, miles_program, expiry_rule_type, expiry_rule_params")
         .not_.is_("miles_program", "null")
         .execute()
@@ -118,8 +115,7 @@ def get_stale_expiry_rules(threshold_months: int = 6) -> list[dict]:
     cutoff = date.today() - relativedelta(months=threshold_months)
 
     res = (
-        get_client()
-        .table("payment_methods")
+        scoped("payment_methods")
         .select("id, label, miles_program, expiry_rule_verified_at")
         .not_.is_("miles_program", "null")
         .execute()

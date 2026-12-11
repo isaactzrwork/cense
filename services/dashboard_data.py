@@ -3,14 +3,13 @@ from datetime import date, timedelta
 from bot.dates import format_date
 from services.budgets import month_end, month_start
 from services.miles import get_miles_timeline
-from services.supabase_client import get_client, get_payment_methods_with_miles_programs
+from services.supabase_client import scoped, get_payment_methods_with_miles_programs
 
 
 def get_spending_by_category(today: date) -> list[dict]:
     m_start, m_end = month_start(today), month_end(today)
     res = (
-        get_client()
-        .table("transactions")
+        scoped("transactions")
         .select("amount, category_id, categories(name)")
         .gte("transaction_date", m_start.isoformat())
         .lte("transaction_date", m_end.isoformat())
@@ -26,8 +25,7 @@ def get_spending_by_category(today: date) -> list[dict]:
 def get_spending_by_payment_method(today: date) -> list[dict]:
     m_start, m_end = month_start(today), month_end(today)
     res = (
-        get_client()
-        .table("transactions")
+        scoped("transactions")
         .select("amount, payment_method_id, payment_methods(label)")
         .gte("transaction_date", m_start.isoformat())
         .lte("transaction_date", m_end.isoformat())
@@ -77,8 +75,7 @@ def get_total_miles_by_card() -> list[dict]:
     entries = []
     for pm in get_payment_methods_with_miles_programs():
         res = (
-            get_client()
-            .table("miles_ledger")
+            scoped("miles_ledger")
             .select("balance, statement_period_end")
             .eq("payment_method_id", pm["id"])
             .order("statement_period_end", desc=True)
@@ -104,8 +101,7 @@ def get_bank_flagged_expiries() -> list[dict]:
     entries = []
     for pm in get_payment_methods_with_miles_programs():
         res = (
-            get_client()
-            .table("miles_ledger")
+            scoped("miles_ledger")
             .select("bank_flagged_expiring_amount, bank_flagged_expiry_date, statement_period_end")
             .eq("payment_method_id", pm["id"])
             .order("statement_period_end", desc=True)

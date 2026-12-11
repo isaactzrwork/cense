@@ -5,33 +5,54 @@ from datetime import date
 
 from openai import OpenAI
 
-from bot.config import OPENAI_API_KEY
+from bot.config import GEMINI_API_KEY, GEMINI_MODEL, GROQ_API_KEY, GROQ_TRANSCRIBE_MODEL
 
-MODEL = "gpt-4.1-mini"
-TRANSCRIBE_MODEL = "gpt-4o-mini-transcribe"
+# Both providers expose OpenAI-compatible endpoints, so the openai SDK talks to them directly:
+# Gemini handles all text/vision/tool-calling, Groq's Whisper handles voice transcription.
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+
+MODEL = GEMINI_MODEL
+TRANSCRIBE_MODEL = GROQ_TRANSCRIBE_MODEL
 
 _client: OpenAI | None = None
+_transcribe_client: OpenAI | None = None
 
 
 def _get_client() -> OpenAI:
     global _client
     if _client is None:
-        _client = OpenAI(api_key=OPENAI_API_KEY)
+        # Extra retries: the free tier returns transient 503 "high demand" errors at busy times.
+        _client = OpenAI(api_key=GEMINI_API_KEY, base_url=GEMINI_BASE_URL, max_retries=5)
     return _client
 
 
-CATEGORIES = [
-    "Food & Dining",
-    "Groceries",
-    "Transport",
-    "Shopping",
-    "Bills & Subscriptions",
-    "Entertainment",
-    "Health & Wellness",
-    "Travel",
-    "ting<3",
-    "Others",
-]
+def _get_transcribe_client() -> OpenAI:
+    global _transcribe_client
+    if _transcribe_client is None:
+        _transcribe_client = OpenAI(api_key=GROQ_API_KEY, base_url=GROQ_BASE_URL)
+    return _transcribe_client
+
+
+# Sentinel: schemas below reference this list, and _dyn() swaps it for the live category names
+# from the database at call time, so categories the user adds/removes in the app apply immediately.
+CATEGORIES: list[str] = []
+
+
+def category_names() -> list[str]:
+    from services.supabase_client import get_categories
+
+    return [c["name"] for c in get_categories()]
+
+
+def _dyn(obj, names: list[str] | None = None):
+    """Deep-copy a schema/tool spec, replacing every `"enum": CATEGORIES` with the current category names."""
+    names = names if names is not None else category_names()
+    if isinstance(obj, dict):
+        return {k: (names if k == "enum" and v is CATEGORIES else _dyn(v, names)) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_dyn(v, names) for v in obj]
+    return obj
 
 TRANSACTION_SCHEMA = {
     "name": "transaction_extraction",
@@ -143,7 +164,7 @@ def extract_receipt(image_bytes: bytes) -> dict:
                 ],
             },
         ],
-        response_format={"type": "json_schema", "json_schema": TRANSACTION_SCHEMA},
+        response_format={"type": "json_schema", "json_schema": _dyn(TRANSACTION_SCHEMA)},
     )
 
     return json.loads(response.choices[0].message.content)
@@ -162,18 +183,48 @@ def extract_from_text(text: str, reference_date: date) -> dict:
             },
             {"role": "user", "content": text},
         ],
-        response_format={"type": "json_schema", "json_schema": TRANSACTION_SCHEMA},
+        response_format={"type": "json_schema", "json_schema": _dyn(TRANSACTION_SCHEMA)},
     )
 
     return json.loads(response.choices[0].message.content)
 
 
-def transcribe_voice(audio_bytes: bytes) -> str:
-    client = _get_client()
+def transcribe_voice(audio_bytes: bytes, filename: str = "voice.ogg") -> str:
+    client = _get_transcribe_client()
     buffer = io.BytesIO(audio_bytes)
-    buffer.name = "voice.ogg"
+    buffer.name = filename  # Groq infers the audio format from the extension
     transcript = client.audio.transcriptions.create(model=TRANSCRIBE_MODEL, file=buffer)
     return transcript.text
+
+
+VOICE_SYSTEM_PROMPT_TEMPLATE = (
+    TEXT_SYSTEM_PROMPT_TEMPLATE
+    + " The message is a transcribed voice note, so expect filler words and transcription slips. "
+    "If the user names the card or payment method they used, map it to exactly one label from the "
+    "allowed payment_method list (e.g. 'altitude' -> the DBS Altitude card, 'paynow'/'cash' -> the "
+    "cash/PayNow option). If they don't mention one, use 'unspecified' — never guess."
+)
+
+
+def extract_voice_transaction(transcript: str, reference_date: date, payment_method_labels: list[str]) -> dict:
+    """One-call extraction for the app's one-tap voice flow: transaction fields plus the payment method
+    named in the voice note (or 'unspecified'), so the app can auto-save without follow-up questions."""
+    schema = _dyn(TRANSACTION_SCHEMA)
+    schema["name"] = "voice_transaction_extraction"
+    props = schema["schema"]["properties"]
+    props["payment_method"] = {"type": "string", "enum": payment_method_labels + ["unspecified"]}
+    schema["schema"]["required"] = schema["schema"]["required"] + ["payment_method"]
+
+    response = _get_client().chat.completions.create(
+        model=MODEL,
+        temperature=0,
+        messages=[
+            {"role": "system", "content": VOICE_SYSTEM_PROMPT_TEMPLATE.format(today=reference_date.isoformat())},
+            {"role": "user", "content": transcript},
+        ],
+        response_format={"type": "json_schema", "json_schema": schema},
+    )
+    return json.loads(response.choices[0].message.content)
 
 
 FIELD_SCHEMAS = {
@@ -241,7 +292,7 @@ def extract_field_value(field: str, text: str, reference_date: date):
             {"role": "system", "content": prompt},
             {"role": "user", "content": text},
         ],
-        response_format={"type": "json_schema", "json_schema": FIELD_SCHEMAS[field]},
+        response_format={"type": "json_schema", "json_schema": _dyn(FIELD_SCHEMAS[field])},
     )
 
     return json.loads(response.choices[0].message.content)["value"]
@@ -468,22 +519,15 @@ def answer_query(question: str, today: date, history: list[dict] | None = None) 
     messages.append({"role": "user", "content": question})
 
     for _ in range(4):  # safety cap on tool-call rounds
-        response = client.chat.completions.create(model=MODEL, temperature=0, messages=messages, tools=QUERY_TOOLS)
+        response = client.chat.completions.create(model=MODEL, temperature=0, messages=messages, tools=_dyn(QUERY_TOOLS))
         message = response.choices[0].message
 
         if not message.tool_calls:
             return message.content
 
-        messages.append(
-            {
-                "role": "assistant",
-                "content": message.content,
-                "tool_calls": [
-                    {"id": tc.id, "type": "function", "function": {"name": tc.function.name, "arguments": tc.function.arguments}}
-                    for tc in message.tool_calls
-                ],
-            }
-        )
+        # Echo the assistant message back as returned: Gemini attaches a thought signature
+        # (extra_content) to each tool call and rejects the follow-up request without it.
+        messages.append(message.model_dump(exclude_none=True))
 
         for tool_call in message.tool_calls:
             name = tool_call.function.name

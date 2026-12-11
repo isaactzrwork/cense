@@ -1,7 +1,7 @@
 import calendar
 from datetime import date, datetime, timedelta, timezone
 
-from services.supabase_client import get_categories, get_client
+from services.supabase_client import get_categories, scoped
 
 
 def month_start(d: date) -> date:
@@ -29,8 +29,7 @@ def is_first_of_month(today: date) -> bool:
 
 def get_budget_period(effective_month: date) -> dict | None:
     res = (
-        get_client()
-        .table("budget_periods")
+        scoped("budget_periods")
         .select("*, budget_category_amounts(category_id, amount)")
         .eq("effective_month", effective_month.isoformat())
         .execute()
@@ -40,8 +39,7 @@ def get_budget_period(effective_month: date) -> dict | None:
 
 def get_latest_confirmed_period() -> dict | None:
     res = (
-        get_client()
-        .table("budget_periods")
+        scoped("budget_periods")
         .select("*, budget_category_amounts(category_id, amount)")
         .eq("status", "confirmed")
         .order("effective_month", desc=True)
@@ -60,7 +58,6 @@ def save_budget_period(
     status: str,
 ) -> dict:
     existing = get_budget_period(effective_month)
-    client = get_client()
     decided_at = datetime.now(timezone.utc).isoformat() if status == "confirmed" else None
 
     payload = {
@@ -71,18 +68,18 @@ def save_budget_period(
     }
 
     if existing:
-        client.table("budget_category_amounts").delete().eq("budget_period_id", existing["id"]).execute()
-        period = client.table("budget_periods").update(payload).eq("id", existing["id"]).execute().data[0]
+        scoped("budget_category_amounts").delete().eq("budget_period_id", existing["id"]).execute()
+        period = scoped("budget_periods").update(payload).eq("id", existing["id"]).execute().data[0]
     else:
         payload["effective_month"] = effective_month.isoformat()
-        period = client.table("budget_periods").insert(payload).execute().data[0]
+        period = scoped("budget_periods").insert(payload).execute().data[0]
 
     if category_amounts:
         rows = [
             {"budget_period_id": period["id"], "category_id": cat_id, "amount": amt}
             for cat_id, amt in category_amounts.items()
         ]
-        client.table("budget_category_amounts").insert(rows).execute()
+        scoped("budget_category_amounts").insert(rows).execute()
 
     return period
 

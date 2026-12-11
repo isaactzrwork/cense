@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from services.openai_client import extract_field_value
+from services.llm_client import extract_field_value
 
 
 def format_date(value: str | date) -> str:

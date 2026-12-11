@@ -3,7 +3,7 @@ from datetime import date
 from dateutil.relativedelta import relativedelta
 
 from services.budgets import get_budget_period, month_end, month_start
-from services.supabase_client import get_categories, get_client
+from services.supabase_client import get_categories, scoped
 
 FREQUENCY_MONTHS = {"monthly": 1, "quarterly": 3, "semi_annual": 6, "yearly": 12}
 
@@ -18,7 +18,7 @@ def _next_occurrence(last_seen: date, frequency: str | None) -> date | None:
 def get_upcoming_recurring(today: date, period_end: date) -> list[dict]:
     """Confirmed recurring charges whose next projected occurrence falls within
     [today, period_end] — i.e. due before the period ends but hasn't happened yet this cycle."""
-    res = get_client().table("recurring_charges").select("*").eq("status", "confirmed").execute()
+    res = scoped("recurring_charges").select("*").eq("status", "confirmed").execute()
     upcoming = []
     for row in res.data:
         if not row.get("last_seen_date"):
@@ -31,8 +31,7 @@ def get_upcoming_recurring(today: date, period_end: date) -> list[dict]:
 
 def get_month_spend(month_start_date: date, month_end_date: date, category_id: int | None = None) -> float:
     query = (
-        get_client()
-        .table("transactions")
+        scoped("transactions")
         .select("amount, category_id")
         .gte("transaction_date", month_start_date.isoformat())
         .lte("transaction_date", month_end_date.isoformat())

@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 
 from services.safe_to_spend import compute_safe_to_spend
-from services.supabase_client import get_categories, get_client
+from services.supabase_client import get_categories, scoped
 
 BUDGET_ALERT_THRESHOLDS = (0.5, 0.7, 0.9)
 
@@ -54,8 +54,7 @@ def get_budget_alerts(today: date) -> list[str]:
 def get_weekly_spending_summary(today: date) -> dict:
     week_start = today - timedelta(days=6)
     res = (
-        get_client()
-        .table("transactions")
+        scoped("transactions")
         .select("amount, category_id")
         .gte("transaction_date", week_start.isoformat())
         .lte("transaction_date", today.isoformat())
